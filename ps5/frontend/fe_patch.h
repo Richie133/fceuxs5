@@ -4,7 +4,7 @@
 // Where patches are found for a game "Game.nes" (or "Game.zip" / "Game.7z"):
 //   1. beside it, with the same name: Game.ips / Game.ups / Game.bps (applied automatically when "Auto-apply
 //      patches" is on, the default);
-//   2. beside it, starting with its name: "Game (Translation).ips", "Game - Hard Mode.bps";
+//   2. beside it, under any name (1.2: the game's options list every patch in its folder);
 //   3. in /data/fceuxs5/patches/: "Game.bps", "Game (anything).ips", and every patch in a folder named after the
 //      game (/data/fceuxs5/patches/Game/*.ips).
 // The game's options (Square in the library) list them all; the one chosen is remembered for that game
@@ -43,7 +43,9 @@ bool ApplyPatchData(PatchFormat fmt, const std::vector<uint8_t>& patch, std::vec
 std::vector<std::string> FindPatches(const std::string& rom_path);
 // The patch to use for this game: the remembered choice; else the same-name patch when auto-apply is on; else "".
 // "" also when the player chose "Original game".
-std::string PatchForGame(const std::string& rom_path);
+// 1.2, when auto-apply is on and the patch has another name: a BPS / UPS patch made for this very ROM (its source
+// CRC32 is the ROM's; rom: the game as read, nullptr to skip this), or the one patch in a folder that holds one game.
+std::string PatchForGame(const std::string& rom_path, const std::vector<uint8_t>* rom = nullptr);
 // Remembers the choice for the game ("" = the original game, "auto" = forget the choice).
 void SetPatchForGame(const std::string& rom_path, const std::string& patch_path);
 // The remembered choice for the game, if there is one (*patch: "" = the original game, else the patch's path).

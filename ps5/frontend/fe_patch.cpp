@@ -510,14 +510,15 @@ std::vector<std::string> FindPatches(const std::string& rom_path)
 		if (OrbisIsFile(dir + "/" + base + e))
 			out.push_back(dir + "/" + base + e);
 	const std::string lower = Lower(base);
-	ListPatchesIn(dir, lower, false, out);
+	ListPatchesIn(dir, lower, false, out); // its own first
+	ListPatchesIn(dir, "", true, out);
 	const std::string pdir = OrbisDir("patches");
 	ListPatchesIn(pdir, lower, false, out);
 	ListPatchesIn(pdir + "/" + base, "", true, out);
 	return out;
 }
 
-std::string PatchForGame(const std::string& rom_path)
+std::string PatchForGame(const std::string& rom_path, const std::vector<uint8_t>* rom)
 {
 	{
 		std::lock_guard<std::mutex> lock(s_choice_lock);
@@ -540,6 +541,51 @@ std::string PatchForGame(const std::string& rom_path)
 	for (const char* e : {".bps", ".ups", ".ips"})
 		if (OrbisIsFile(pdir + "/" + base + e))
 			return pdir + "/" + base + e;
+
+	// a patch under another name: made for this ROM (BPS / UPS keep their source's CRC32 in their last 12 bytes),
+	// beside it or in patches/
+	std::vector<std::string> nearby;
+	ListPatchesIn(dir, "", true, nearby);
+	std::vector<std::string> in_pdir;
+	ListPatchesIn(pdir, "", true, in_pdir);
+	if (rom && !rom->empty())
+	{
+		const uint32_t whole = Crc(rom->data(), rom->size());
+		const bool headered = rom->size() > 16 && memcmp(rom->data(), "NES\x1a", 4) == 0;
+		const uint32_t body = headered ? Crc(rom->data() + 16, rom->size() - 16) : whole;
+		for (const std::vector<std::string>* list : {&nearby, &in_pdir})
+			for (const std::string& p : *list)
+			{
+				const PatchFormat fmt = PatchFormatOf(p);
+				if (fmt != PatchFormat::Bps && fmt != PatchFormat::Ups)
+					continue;
+				FILE* f = fopen(p.c_str(), "rb");
+				if (!f)
+					continue;
+				uint8_t tail[12];
+				const bool got = fseeko(f, -12, SEEK_END) == 0 && fread(tail, 1, 12, f) == 12;
+				fclose(f);
+				if (got && (Le32(tail) == whole || Le32(tail) == body))
+					return p;
+			}
+	}
+	// the one patch in a folder with one game in it ("I put the ROM and the patch together")
+	if (nearby.size() == 1)
+	{
+		int games = 0;
+		if (DIR* d = opendir(dir.c_str()))
+		{
+			while (dirent* e = readdir(d))
+			{
+				const std::string ext = ExtOf(e->d_name);
+				if (ext == ".nes" || ext == ".fds" || ext == ".unf" || ext == ".unif" || ext == ".zip" || ext == ".7z")
+					games++;
+			}
+			closedir(d);
+		}
+		if (games == 1)
+			return nearby[0];
+	}
 	return "";
 }
 

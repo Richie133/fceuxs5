@@ -15,7 +15,8 @@ An NES and Famicom emulator for jailbroken PS5 consoles, built on **[FCEUX](http
 - **Box art.** Covers are downloaded automatically from [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_Entertainment_System). Games are matched by their No-Intro name, found from the ROM's CRC, so oddly named files still get their cover. You can also use your own: `covers/NES/<game>.png`.
 - **CRT filters.** Eleven CRT shaders, ported to the CPU and on by default: CRT Easymode style, crt-lottes, crt-lottes-fast, crt-1tap, crt-2tap, crt-hyllian-fast, crt-nobody, newpixie-mini, crt-blurPi sharp and soft, and monoCRT. They give scanlines, an aperture mask, curvature and glow.
 - **Upscaling.** FCEUX's own filters: hq2x, hq3x, Scale2x, Scale3x, prescale 2x/3x/4x, PAL blend, and Blargg's NTSC filter (composite, S-Video, RGB, monochrome). They combine with the CRT shaders, so NTSC composite + CRT works. You can also choose integer scaling, 8:7, 4:3 or 16:9, and a smooth or sharp picture.
-- **ROM hacks.** IPS, UPS and BPS patches are applied in memory when the game starts, so your ROM file is never changed. Put `Game.ips` (or `.bps` or `.ups`) next to `Game.nes` and it is used automatically. Press □ on a game to choose between several patches or play the original. A patched game keeps its own saves.
+- **ROM hacks.** IPS, UPS and BPS patches are applied in memory when the game starts, so your ROM file is never changed. Put `Game.ips` (or `.bps` or `.ups`) next to `Game.nes` and it is used automatically. Press □ on a game to choose between several patches or play the original. A patched game keeps its own saves. A BPS or UPS patch with any file name is also found when it was made for that exact ROM (its source CRC matches), and so is the only patch in a folder that holds a single game.
+- **Cheats.** About 43,000 cheats for 2,180 NES games come built in, from [libretro-database](https://github.com/libretro/libretro-database). fceuxs5 finds the right list for your game by itself, using the ROM's CRC to get its No-Intro name, so a renamed file still finds its cheats. Press L3 + R3 in a game and choose **Cheats**: ✕ turns a cheat on or off right away, △ turns them all off. You can also add your own Game Genie, Pro Action Replay or `AAAA:VV` codes. Join several with `+`. Your choices are saved for each game.
 - **Settings while you play:** press the touchpad and Settings opens over the game; shader changes show live behind it.
 - **Less flicker:** the 8-sprites-a-line limit is removed by default (SMB3 and other busy games stop dropping sprites), and *Flicker reduction: blend frames* steadies games that blink sprites every other frame.
 - Save states (10 slots), rewind (L2 + R2), fast forward (R2), turbo buttons, button remapping, 4 players (Four Score and the Famicom adapter), battery saves, `.zip`/`.7z` games, SMB/NFS network shares, and USB drives.
@@ -34,6 +35,7 @@ You need a PS5 that can run homebrew (etaHEN or kstuff, with a launcher such as 
 |---|---|
 | Games (`.nes .unf .fds .nsf .zip .7z`) | `/data/fceuxs5/roms/` or `fceuxs5/roms/` on a USB drive |
 | ROM hacks (`.ips .bps .ups`) | next to the game, or in `/data/fceuxs5/patches/` (or `patches/<game>/`) |
+| Your cheats (on / off, own codes) | `/data/fceuxs5/cheats/<game>.txt` |
 | Famicom Disk System BIOS | `/data/fceuxs5/bios/disksys.rom` |
 | Saves, states, covers, logs | `/data/fceuxs5/saves`, `states`, `covers`, `logs` |
 
@@ -45,7 +47,7 @@ No games, BIOS files or box art come with fceuxs5. Use your own dumps.
 |---|---|
 | Library | ✕ play · D-pad browse · L1/R1 storage · □ game options (ROM hacks, box art) · △ settings · OPTIONS quit |
 | In game | NES pad on the D-pad, ✕/○ (B/A), □/△ (turbo B/A), OPTIONS = Start, L1 = Select, R1 = disk side (FDS) / coin (VS.) |
-| Hot keys | **touchpad: Settings over the game** (touch again or ○ to go back) · L3 + R3 menu · L2 + ↑/↓ save/load state · L2 + ←/→ state slot · R2 fast forward · L2 + R2 rewind |
+| Hot keys | **touchpad: Settings over the game** (touch again or ○ to go back) · L3 + R3 menu (states, **cheats**, settings) · L2 + ↑/↓ save/load state · L2 + ←/→ state slot · R2 fast forward · L2 + R2 rewind |
 
 ## Building
 
@@ -69,4 +71,5 @@ fceuxs5 as a whole is **GPL-3.0-or-later** (`LICENSE`).
 - Libraries: pl_mpeg (MIT), dr_mp3 (public domain / MIT-0), stb (public domain), Mbed TLS (Apache-2.0), zlib, minizip, LZMA SDK, libsmb2 / libnfs (LGPL).
 - Fonts: Varela Round and Bungee (SIL OFL 1.1), Press Start 2P (OFL, intro only), Roboto (Apache-2.0), PromptFont (OFL).
 - Data: Mesen's NES header database and palettes, No-Intro names, and libretro-thumbnails box art (downloaded at run time).
+- Cheats: the NES cheat collection of [libretro-database](https://github.com/libretro/libretro-database) (`cht/`), **CC BY-SA 4.0**, packed into `ps5/frontend/assets/cheats/nes_cheats.z` by `ps5/tools/make_cheats.py`. Run it again to refresh the list.
 - **Intro soundtrack and menu music:** the audio of the Razor 1911 "GTA IV" crack intro, and "CORE – Keygen Music 02". These belong to their authors and are **not** covered by the GPL. They are included as the project's chosen soundtrack. Replace `ps5/frontend/assets/media/` if you redistribute fceuxs5 without them.

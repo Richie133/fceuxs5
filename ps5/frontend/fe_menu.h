@@ -37,6 +37,9 @@ enum class GameAction
 };
 GameAction GameOptions(const GameInfo& game, bool* refetch_cover);
 
+// 1.2: the running game's cheats (pause menu > Cheats; fe_cheatmenu.cpp).
+void CheatsMenu();
+
 // Shows a message box until Cross / Circle is pressed (errors such as a game that won't start).
 void MessageBox(const std::string& title, const std::string& text);
 } // namespace fe

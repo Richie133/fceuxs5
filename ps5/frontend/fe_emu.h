@@ -10,7 +10,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "fe_cheats.h"
+
 #include <string>
+#include <vector>
 
 namespace emu
 {
@@ -85,6 +88,13 @@ bool IsVsGame();
 void DiskNextSide(); // ejects the disk, selects the next side, and puts it in a second later
 void DiskInsertOrEject();
 void InsertCoin();
+
+// 1.2: the running game's cheats (fe_cheats.h): the collection's codes for it and the player's own, with the
+// remembered on / off. ApplyCheats() hands the switched-on ones to FCEUX, remembers the choice and returns how many
+// codes it could read (those it couldn't count in *bad).
+std::vector<fe::cheats::Cheat>& Cheats();
+std::string CheatsMatched(); // the collection's name for the game, "" when it has no cheats for it
+int ApplyCheats(int* bad = nullptr);
 
 // Settings from fe::Config() -> the core's options and the frontend's picture/sound settings.
 void ApplySettings();

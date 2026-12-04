@@ -25,7 +25,7 @@
 PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
-VERSION ?= 1.1
+VERSION ?= 1.2
 # the FCEUX this port is built from (TASEmulators/fceux master, 0f7c216, November 2026)
 CORE_VERSION := 2.8.0
 TITLE_ID ?= PPSA51855
@@ -98,7 +98,7 @@ EMU_SRC := coreorbis/main-boot.cpp \
 	frontend/fe_emu.cpp frontend/fe_menu.cpp frontend/fe_settings.cpp frontend/fe_i18n.cpp frontend/fe_text.cpp \
 	frontend/fe_games.cpp frontend/fe_http.cpp frontend/fe_covers.cpp frontend/fe_shelf.cpp \
 	frontend/fe_prefetch.cpp frontend/fe_coverfetch.cpp frontend/fe_coverworker.cpp frontend/fe_nesdb.cpp frontend/fe_patch.cpp \
-	frontend/fe_media.cpp frontend/fe_draw.cpp frontend/fe_theme.cpp frontend/fe_gameopts.cpp \
+	frontend/fe_media.cpp frontend/fe_draw.cpp frontend/fe_theme.cpp frontend/fe_gameopts.cpp frontend/fe_cheats.cpp frontend/fe_cheatmenu.cpp \
 	frontend/fe_netscreen.cpp frontend/fe_osk.cpp frontend/fe_ui.cpp $(NETFS_SRC)
 # 1.1: games inside a .7z (fe_7z.cpp), with the LZMA SDK 26.05's C 7z decoder (public domain; third_party/lzma7z/README.md):
 # no threads, no AES (an encrypted archive is refused), no assembler. FCEUX links no other LZMA copy, but every external
@@ -161,6 +161,10 @@ GAMEDB_DEFS := -DGAMEDB_TSV='"$(abspath frontend/data/nointro.tsv)"'
 # the FCEUX glue: FCEUX's headers (as system headers: their warnings are not ours to keep -Werror clean)
 %/port/frontend/fe_emu.o: EXTRA_FLAGS = -Ifceux -isystem $(ROOT)/src -isystem $(ROOT)/src/drivers/common $(CORE_DEFS)
 %/port/frontend/fe_patch.o: EXTRA_FLAGS = -isystem $(ROOT)/ps5/third_party/zlib
+# the cheat collection (tools/make_cheats.py) built into fe_cheats.o, which decodes codes with FCEUX's own functions
+%/port/frontend/fe_cheats.o: EXTRA_FLAGS = -DFE_CHEATS_FILE='"$(abspath frontend/assets/cheats/nes_cheats.z)"' -Ifceux -isystem $(ROOT)/src -isystem $(ROOT)/src/drivers/common $(CORE_DEFS)
+build/ps5/port/frontend/fe_cheats.o build/host/port/frontend/fe_cheats.o build/host-asan/port/frontend/fe_cheats.o: frontend/assets/cheats/nes_cheats.z
+%/port/frontend/fe_cheatmenu.o: EXTRA_FLAGS = -Ifceux -isystem $(ROOT)/src -isystem $(ROOT)/src/drivers/common $(CORE_DEFS)
 # the intro (MPEG-1, pl_mpeg) and the menu music (MP3, dr_mp3) built into fe_media.o; the decoders' warnings are theirs
 %/port/frontend/fe_media.o: EXTRA_FLAGS = -DFE_MEDIA_DIR='"$(abspath frontend/assets/media)"' -Wno-error -Wno-sign-compare \
 	-Wno-unused-function -Wno-implicit-fallthrough -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable \

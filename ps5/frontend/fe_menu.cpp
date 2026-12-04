@@ -155,6 +155,7 @@ struct Row
 	std::string value; // "" = an action
 	bool enabled = true;
 	bool header = false;
+	bool plain = false; // the value only informs: no < > around it when selected
 };
 
 void DrawOptionBox(const std::string& title, const std::vector<Row>& rows, int sel, bool over_game)
@@ -189,7 +190,7 @@ void DrawOptionBox(const std::string& title, const std::vector<Row>& rows, int s
 		const uint32_t col = row.enabled ? kText : kDim;
 		// the label gets what the value leaves (a translation may be longer than the English)
 		const std::string tv = row.value.empty() ? std::string() : std::string(T(row.value.c_str()));
-		const std::string v = tv.empty() ? tv : (top + i == sel ? "< " + tv + " >" : tv);
+		const std::string v = tv.empty() ? tv : (top + i == sel && !rows[size_t(top + i)].plain ? "< " + tv + " >" : tv);
 		const int label_w = bw - 80 - (v.empty() ? 0 : TextWidth(v.c_str(), scale) + 30);
 		DrawText(bx + 40, y, FitText(T(row.label.c_str()), scale, label_w).c_str(), scale, col);
 		if (!v.empty())
@@ -711,6 +712,7 @@ PauseAction PauseMenu()
 		I_DISK_SIDE,
 		I_DISK_IO,
 		I_COIN,
+		I_CHEATS,
 		I_SETTINGS,
 		I_RESET,
 		I_POWER,
@@ -736,6 +738,14 @@ PauseAction PauseMenu()
 		rows[I_DISK_SIDE] = {"Disk: next side (FDS)", "", emu::IsDiskGame()};
 		rows[I_DISK_IO] = {"Disk: in / out (FDS)", "", emu::IsDiskGame()};
 		rows[I_COIN] = {"Insert coin (VS. System)", "", emu::IsVsGame()};
+		{
+			int on = 0;
+			for (const cheats::Cheat& c : emu::Cheats())
+				on += c.on ? 1 : 0;
+			snprintf(buf, sizeof(buf), T("%d on / %d"), on, int(emu::Cheats().size()));
+			rows[I_CHEATS] = {"Cheats", buf};
+			rows[I_CHEATS].plain = true;
+		}
 		rows[I_SETTINGS] = {"Settings", ""};
 		rows[I_RESET] = {"Reset", ""};
 		rows[I_POWER] = {"Power cycle", ""};
@@ -800,6 +810,10 @@ PauseAction PauseMenu()
 						break;
 					emu::InsertCoin();
 					return PauseAction::Resume;
+				case I_CHEATS:
+					CheatsMenu();
+					nav = NavReader();
+					break;
 				case I_SETTINGS:
 					SettingsScreen(true);
 					if (!g_quit_for_update.empty())

@@ -43,7 +43,7 @@ bool IniSaysLogsOff()
 	return off;
 }
 
-const char* const kSubdirs[] = {"roms", "logs", "covers", "saves", "states", "bios", "patches", "tmp"};
+const char* const kSubdirs[] = {"roms", "logs", "covers", "saves", "states", "bios", "patches", "tmp", "cheats"};
 } // namespace
 
 const std::string& OrbisRoot()

@@ -19,6 +19,7 @@
 
 #include "fceu.h"
 #include "cart.h"
+#include "cheat.h"
 #include "emufile.h"
 #include "git.h"
 #include "state.h"
@@ -29,6 +30,7 @@
 #include <zlib.h>
 
 #include "ProsperoNotify.h"
+#include "fe_cheats.h"
 #include "fe_games.h"
 #include "fe_i18n.h"
 #include "fe_nesdb.h"
@@ -195,6 +197,7 @@ constexpr int kTargetQueued = ps5audio::kRate * 60 / 1000; // 60 ms of sound
 constexpr int kRewindEvery = 3;                             // frames between rewind snapshots
 constexpr size_t kRewindBytes = 192u * 1024 * 1024;
 
+
 double Now()
 {
 	timespec ts = {};
@@ -272,6 +275,9 @@ struct State
 	std::string path, name, ext;  // the game; name = what saves are named after; ext with the dot
 	std::string tmp_path;         // the file FCEUX loaded
 	std::string patch, patch_note; // the ROM hack applied ("" none)
+	std::string nointro;           // the game's No-Intro name (of the ROM before its hack), "" unknown
+	std::vector<fe::cheats::Cheat> cheats;
+	std::string cheats_matched;
 	fe::System system = fe::System::Nes;
 	std::vector<uint8_t> rom; // what FCEUX loaded (header corrected, patched)
 
@@ -760,7 +766,8 @@ bool InitCore()
 		return false;
 	}
 	fceuxs5::SetMessageSink(CoreMessage);
-	vidGuiMsgEna = false; // the frontend draws the messages (CoreMessage), not into the picture
+	vidGuiMsgEna = false;
+	disableAutoLSCheats = 1; // the frontend keeps the cheats (fe_cheats.h), not FCEUX's own per-game file // the frontend draws the messages (CoreMessage), not into the picture
 	FCEUI_SetBaseDirectory(OrbisRoot());
 	static std::string nv, st, bios;
 	nv = OrbisDir("saves") + "/" + fe::Info(fe::System::Nes).folder;
@@ -884,9 +891,22 @@ bool LoadGame(const std::string& path, std::string* error)
 		return false;
 	}
 
-	// the ROM hack first (it is made for the dump as it is), then the header correction
+	// the game's No-Intro name, from the dump as it is (a hack keeps its original's name, for its cheats)
 	std::string base = file.substr(0, file.size() - ExtOf(file).size());
-	g.patch = fe::PatchForGame(path);
+	g.nointro = fe::gamedb::Exact(g.system, base, nullptr);
+	if (g.nointro.empty() && !g.rom.empty())
+	{
+		const uLong whole = crc32(crc32(0L, Z_NULL, 0), g.rom.data(), uInt(g.rom.size()));
+		g.nointro = fe::gamedb::ByCrc(g.system, uint32_t(whole), nullptr);
+		if (g.nointro.empty() && g.rom.size() > 16 && memcmp(g.rom.data(), "NES\x1a", 4) == 0)
+		{
+			const uLong body = crc32(crc32(0L, Z_NULL, 0), g.rom.data() + 16, uInt(g.rom.size() - 16));
+			g.nointro = fe::gamedb::ByCrc(g.system, uint32_t(body), nullptr);
+		}
+	}
+
+	// the ROM hack first (it is made for the dump as it is), then the header correction
+	g.patch = fe::PatchForGame(path, &g.rom);
 	g.patch_note.clear();
 	if (!g.patch.empty())
 	{
@@ -977,8 +997,15 @@ bool LoadGame(const std::string& path, std::string* error)
 	RewindClear();
 	ps5video::InvalidateFrame();
 	netfs_set_realtime(true);
+	// cheats: the collection's for this game, the ones switched on last time back on
+	g.cheats = fe::cheats::ForGame(g.nointro, base, g.name, &g.cheats_matched);
+	const int cheats_on = ApplyCheats();
+	OrbisLog("[emu] cheats: %zu for \"%s\" (%s), %d on", g.cheats.size(), g.nointro.c_str(), g.cheats_matched.c_str(),
+		cheats_on);
 	if (!g.patch.empty())
 		Osd(g.patch_note.empty() ? Fmt(fe::T("ROM hack: %s"), fe::PatchLabel(g.patch).c_str()) : g.patch_note);
+	else if (cheats_on > 0)
+		Osd(Fmt(fe::T("%d cheat(s) on     L3 + R3 > Cheats"), cheats_on));
 	else if (fe::Config().touch_menu)
 		Osd(fe::T("Touchpad: Settings     L3 + R3: Menu"));
 	OrbisLog("[emu] running \"%s\" (%s), %.3f fps, mapper %d", g.name.c_str(), SystemName().c_str(), g.fps,
@@ -992,7 +1019,12 @@ void CloseGame()
 		return;
 	FCEUXS5_STAGE(Emu, "close game");
 	SaveSram(false);
+	// the cheats are the frontend's: FCEUX drops them without writing a cheat file of its own
+	savecheats = 0;
+	FCEU_FlushGameCheats(nullptr, 1);
 	FCEUI_CloseGame(); // writes the battery save (and a disk's changes) once more
+	g.cheats.clear();
+	g.cheats_matched.clear();
 	g.loaded = false;
 	g.frame.clear();
 	g.rom.clear();
@@ -1061,6 +1093,46 @@ void InsertCoin()
 		return;
 	FCEUI_VSUniCoin();
 	Osd("Coin inserted");
+}
+
+std::vector<fe::cheats::Cheat>& Cheats()
+{
+	return g.cheats;
+}
+
+std::string CheatsMatched()
+{
+	return g.cheats_matched;
+}
+
+int ApplyCheats(int* bad)
+{
+	if (bad)
+		*bad = 0;
+	if (!g.loaded && g.path.empty())
+		return 0;
+	savecheats = 0;
+	FCEU_FlushGameCheats(nullptr, 1); // the list FCEUX has now goes
+	int n = 0;
+	std::vector<fe::cheats::Part> parts;
+	for (const fe::cheats::Cheat& c : g.cheats)
+	{
+		if (!c.on)
+			continue;
+		if (!fe::cheats::Parse(c.code, &parts))
+		{
+			OrbisLog("[emu] cheat \"%s\": can't read %s", c.desc.c_str(), c.code.c_str());
+			if (bad)
+				(*bad)++;
+			continue;
+		}
+		for (const fe::cheats::Part& p : parts)
+			FCEUI_AddCheat(c.desc.c_str(), p.addr, uint8(p.value), p.compare, p.type);
+		n++;
+	}
+	savecheats = 0;
+	fe::cheats::Save(g.name, g.cheats);
+	return n;
 }
 
 void Pause() {}
