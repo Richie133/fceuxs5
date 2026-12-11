@@ -93,6 +93,14 @@ void InsertCoin();
 // remembered on / off. ApplyCheats() hands the switched-on ones to FCEUX, remembers the choice and returns how many
 // codes it could read (those it couldn't count in *bad).
 std::vector<fe::cheats::Cheat>& Cheats();
+// The names LoadGame gives a game, worked out without starting it (reads the ROM). false: it can't be read.
+struct GameId
+{
+	std::string nointro;   // "" unknown
+	std::string file_base; // the file's name without its extension
+	std::string save_name; // its saves' and cheats' name (with the ROM hack it starts with)
+};
+bool IdentifyGame(const std::string& path, GameId* id);
 std::string CheatsMatched(); // the collection's name for the game, "" when it has no cheats for it
 int ApplyCheats(int* bad = nullptr);
 

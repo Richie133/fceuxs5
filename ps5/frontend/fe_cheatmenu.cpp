@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <cstdio>
+#include <functional>
 #include <vector>
 
 namespace fe
@@ -36,13 +38,16 @@ std::string Upper(std::string s)
 }
 } // namespace
 
-void CheatsMenu()
+namespace
+{
+// The list screen. draw_behind: the picture under the box; apply: hands the list's choices on (and saves them),
+// returns how many are on and counts in *bad the codes that can't be read.
+void CheatList(std::vector<cheats::Cheat>& list, const std::string& matched, bool over_game,
+	const std::function<void()>& draw_behind, const std::function<int(int*)>& apply)
 {
 	using namespace ui;
 	constexpr int W = ps5video::kWidth;
 	constexpr int H = ps5video::kHeight;
-	std::vector<cheats::Cheat>& list = emu::Cheats();
-	const std::string matched = emu::CheatsMatched();
 	NavReader nav;
 	int sel = list.empty() ? 0 : 1;
 	std::string toast;
@@ -55,7 +60,7 @@ void CheatsMenu()
 	};
 	auto Apply = [&]() {
 		int bad = 0;
-		const int on = emu::ApplyCheats(&bad);
+		const int on = apply(&bad);
 		char buf[128];
 		if (bad)
 			snprintf(buf, sizeof(buf), T("%d on, %d code(s) could not be read"), on, bad);
@@ -82,11 +87,8 @@ void CheatsMenu()
 		std::string title = std::string(T("Cheats")) + " - ";
 		title += matched.empty() ? std::string(T("none found for this game")) : matched;
 
-		ps5video::FillRect(0, 0, W, H, ps5video::Rgb(0, 0, 0));
-		emu::RedrawLastFrame();
-		ps5video::DarkenRect(0, 0, W, H);
-		ps5video::DarkenRect(0, 0, W, H);
-		DrawOptionBox(title.c_str(), rows, sel, true);
+		draw_behind();
+		DrawOptionBox(title.c_str(), rows, sel, over_game);
 
 		// the selected cheat's code, and the help line
 		char info[256];
@@ -94,8 +96,8 @@ void CheatsMenu()
 			snprintf(info, sizeof(info), "%s", list[size_t(sel - 1)].code.c_str());
 		else
 			snprintf(info, sizeof(info), T("%zu games in the cheat collection (libretro-database)"), cheats::GameCount());
-		ps5video::FillRect(0, H - 170, W, 130, kPanel);
-		DrawText(60, H - 150, FitText(info, 3, W - 120).c_str(), 3, kDim);
+		ps5video::FillRect(0, H - 160, W, 120, kPanel);
+		DrawText(60, H - 145, FitText(info, 3, W - 120).c_str(), 3, kDim);
 		const std::string help = std::string(icon::Cross) + " " + T("On / off") + "    " + icon::Triangle + " " +
 			T("All off") + "    " + icon::Square + " " + T("Delete own code") + "    " + icon::Circle + " " + T("Back");
 		DrawText(60, H - 100, FitText(help, 3, W - 120).c_str(), 3, kText);
@@ -136,6 +138,20 @@ void CheatsMenu()
 				Toast(T("That code can't be read."), true);
 				continue;
 			}
+			nav = NavReader();
+			bool dup = false;
+			for (size_t i = 0; i < list.size() && !dup; i++)
+				if (Upper(list[i].code) == code)
+				{
+					list[i].on = true; // already in the list: switched on
+					sel = int(i) + 1;
+					dup = true;
+				}
+			if (dup)
+			{
+				Apply();
+				continue;
+			}
 			std::string desc;
 			EditText(T("Name for this cheat (optional)"), desc, false, 60);
 			nav = NavReader();
@@ -172,5 +188,44 @@ void CheatsMenu()
 				Toast(T("Only codes you added can be deleted."), true);
 		}
 	}
+}
+} // namespace
+
+void CheatsMenu()
+{
+	CheatList(emu::Cheats(), emu::CheatsMatched(), true,
+		[] {
+			ps5video::FillRect(0, 0, ps5video::kWidth, ps5video::kHeight, ps5video::Rgb(0, 0, 0));
+			emu::RedrawLastFrame();
+			ps5video::DarkenRect(0, 0, ps5video::kWidth, ps5video::kHeight);
+			ps5video::DarkenRect(0, 0, ps5video::kWidth, ps5video::kHeight);
+		},
+		[](int* bad) { return emu::ApplyCheats(bad); });
+}
+
+void GameCheatsMenu(std::vector<cheats::Cheat>& list, const std::string& matched, const std::string& save_name,
+	const std::vector<uint32_t>& behind)
+{
+	CheatList(list, matched, false,
+		[&] {
+			memcpy(ps5video::Surface(), behind.data(), behind.size() * 4);
+			ps5video::DarkenRect(0, 0, ps5video::kWidth, ps5video::kHeight);
+			ps5video::DarkenRect(0, 0, ps5video::kWidth, ps5video::kHeight);
+		},
+		[&](int* bad) {
+			// not running: the choice is saved, and the game starts with it
+			int on = 0;
+			std::vector<cheats::Part> parts;
+			for (const cheats::Cheat& c : list)
+				if (c.on)
+				{
+					if (cheats::Parse(c.code, &parts))
+						on++;
+					else if (bad)
+						(*bad)++;
+				}
+			cheats::Save(save_name, list);
+			return on;
+		});
 }
 } // namespace fe

@@ -838,6 +838,24 @@ const char* FourPlayerName(int adapter)
 	}
 }
 
+// The game's No-Intro name: the file's own name when it is one, else from the CRC of the dump (whole, then without
+// its iNES header). "" when unknown.
+static std::string NoIntroOf(fe::System sys, const std::string& base, const std::vector<uint8_t>& rom)
+{
+	std::string n = fe::gamedb::Exact(sys, base, nullptr);
+	if (n.empty() && !rom.empty())
+	{
+		const uLong whole = crc32(crc32(0L, Z_NULL, 0), rom.data(), uInt(rom.size()));
+		n = fe::gamedb::ByCrc(sys, uint32_t(whole), nullptr);
+		if (n.empty() && rom.size() > 16 && memcmp(rom.data(), "NES\x1a", 4) == 0)
+		{
+			const uLong body = crc32(crc32(0L, Z_NULL, 0), rom.data() + 16, uInt(rom.size() - 16));
+			n = fe::gamedb::ByCrc(sys, uint32_t(body), nullptr);
+		}
+	}
+	return n;
+}
+
 bool LoadGame(const std::string& path, std::string* error)
 {
 	if (!g.inited)
@@ -893,17 +911,7 @@ bool LoadGame(const std::string& path, std::string* error)
 
 	// the game's No-Intro name, from the dump as it is (a hack keeps its original's name, for its cheats)
 	std::string base = file.substr(0, file.size() - ExtOf(file).size());
-	g.nointro = fe::gamedb::Exact(g.system, base, nullptr);
-	if (g.nointro.empty() && !g.rom.empty())
-	{
-		const uLong whole = crc32(crc32(0L, Z_NULL, 0), g.rom.data(), uInt(g.rom.size()));
-		g.nointro = fe::gamedb::ByCrc(g.system, uint32_t(whole), nullptr);
-		if (g.nointro.empty() && g.rom.size() > 16 && memcmp(g.rom.data(), "NES\x1a", 4) == 0)
-		{
-			const uLong body = crc32(crc32(0L, Z_NULL, 0), g.rom.data() + 16, uInt(g.rom.size() - 16));
-			g.nointro = fe::gamedb::ByCrc(g.system, uint32_t(body), nullptr);
-		}
-	}
+	g.nointro = NoIntroOf(g.system, base, g.rom);
 
 	// the ROM hack first (it is made for the dump as it is), then the header correction
 	g.patch = fe::PatchForGame(path, &g.rom);
@@ -963,7 +971,7 @@ bool LoadGame(const std::string& path, std::string* error)
 	{
 		netfs_end_game();
 		const std::string why = fceuxs5::LastError();
-		OrbisLog("[emu] could not start %s: %s", path.c_str(), why.c_str());
+		OrbisLog("[emu] could not start %s: %s", path.c_str(), why.empty() ? "FCEUX refused it (unknown board or damaged file)" : why.c_str());
 		if (error)
 			*error = Fmt(fe::T("FCEUX could not load %s (a board it doesn't know, or a damaged file)."), file.c_str()) +
 				(why.empty() ? "" : " " + why);
@@ -1006,12 +1014,43 @@ bool LoadGame(const std::string& path, std::string* error)
 		Osd(g.patch_note.empty() ? Fmt(fe::T("ROM hack: %s"), fe::PatchLabel(g.patch).c_str()) : g.patch_note);
 	else if (cheats_on > 0)
 		Osd(Fmt(fe::T("%d cheat(s) on     L3 + R3 > Cheats"), cheats_on));
+	else if (!g.cheats.empty())
+		Osd(Fmt(fe::T("%d cheats found for this game     L3 + R3 > Cheats"), int(g.cheats.size())));
 	else if (fe::Config().touch_menu)
 		Osd(fe::T("Touchpad: Settings     L3 + R3: Menu"));
 	OrbisLog("[emu] running \"%s\" (%s), %.3f fps, mapper %d", g.name.c_str(), SystemName().c_str(), g.fps,
 		GameInfo ? int(GameInfo->type) : -1);
 	return true;
 }
+
+// What LoadGame would call the game, without starting it (the game options screen: its cheats before it starts).
+bool IdentifyGame(const std::string& path, GameId* id)
+{
+	const std::string file = path.substr(path.find_last_of('/') + 1);
+	std::string ext = ExtOf(path);
+	std::vector<uint8_t> rom;
+	if (fe::IsArchiveExt(ext))
+	{
+		std::string inner, why;
+		if (!fe::ReadFromArchive(path, &inner, &rom, &why))
+			return false;
+		ext = ExtOf(inner);
+	}
+	else if (!ReadFile(path, rom, 64u << 20) || rom.empty())
+		return false;
+	fe::System sys;
+	if (!fe::SystemForExt(ext, &sys))
+		sys = fe::System::Nes;
+	std::string base = file.substr(0, file.size() - ExtOf(file).size());
+	id->nointro = NoIntroOf(sys, base, rom);
+	id->file_base = base;
+	const std::string patch = fe::PatchForGame(path, &rom);
+	if (!patch.empty())
+		base += " [" + fe::PatchLabel(patch) + "]";
+	id->save_name = SafeName(base);
+	return true;
+}
+
 
 void CloseGame()
 {

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "fe_cheats.h"
+
 #include "fe_games.h"
 
 #include <string>
@@ -39,6 +41,9 @@ GameAction GameOptions(const GameInfo& game, bool* refetch_cover);
 
 // 1.2: the running game's cheats (pause menu > Cheats; fe_cheatmenu.cpp).
 void CheatsMenu();
+// 1.2.1: a game's cheats before it starts (game options), over the picture `behind`; saved under save_name.
+void GameCheatsMenu(std::vector<cheats::Cheat>& list, const std::string& matched, const std::string& save_name,
+	const std::vector<uint32_t>& behind);
 
 // Shows a message box until Cross / Circle is pressed (errors such as a game that won't start).
 void MessageBox(const std::string& title, const std::string& text);

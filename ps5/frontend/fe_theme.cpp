@@ -223,11 +223,23 @@ void DrawChannel(const LauncherView& v)
 		CoverOrCard(t, v, -1, 1180, 226, 610, 560, Rgb(236, 236, 240), Rgb(206, 206, 212), kChText);
 	}
 	// storage tab and status above the panels
-	DrawTextPx(96, 160, FitText(v.storage + "  \xC2\xB7  " + v.family, 2, 900).c_str(), 28, Rgb(70, 70, 80));
-	if (!v.status.empty())
-		DrawTextPx(W - 90 - TextWidthPx(v.status.c_str(), 26), 162, v.status.c_str(), 26, Rgb(70, 70, 80));
+	const std::string crumb = FitText(v.storage + "  \xC2\xB7  " + v.family, 2, 900);
+	DrawTextPx(96, 160, crumb.c_str(), 28, Rgb(70, 70, 80));
+	// right-aligned: the ROM hack, then the covers' status to its left when there is room (they used to overlap)
+	int right = W - 90;
 	if (!v.patch.empty())
-		DrawTextPx(1160, 160, FitText(std::string(T("ROM hack: ")) + v.patch, 2, 600).c_str(), 28, kChRed);
+	{
+		const std::string p = FitText(std::string(T("ROM hack: ")) + v.patch, 2, 600);
+		right -= TextWidthPx(p.c_str(), 28);
+		DrawTextPx(right, 160, p.c_str(), 28, kChRed);
+		right -= 40;
+	}
+	if (!v.status.empty())
+	{
+		const int x = right - TextWidthPx(v.status.c_str(), 26);
+		if (x > 96 + TextWidthPx(crumb.c_str(), 28) + 40)
+			DrawTextPx(x, 162, v.status.c_str(), 26, Rgb(70, 70, 80));
+	}
 	// buttons
 	Pill(t, 230, 880, 600, 116, std::string(icon::Triangle) + "  " + T("Settings"), true);
 	Pill(t, 1090, 880, 600, 116, std::string(icon::Options) + "  " + T("Exit"), false);
@@ -376,7 +388,7 @@ void DrawStation(const LauncherView& v)
 	if (!v.status.empty())
 		DrawTextPx(60, 1036, FitText(Upper(v.status), 2, 800).c_str(), 24, Rgb(255, 255, 255), true);
 	const std::string l1 = std::string(T("Press")) + " " + icon::Triangle + " " + T("for Options");
-	const std::string l2 = std::string(T("Press")) + " " + icon::Square + " " + T("for ROM hacks");
+	const std::string l2 = std::string(T("Press")) + " " + icon::Square + " " + T("for cheats & ROM hacks");
 	const std::string l3 = std::string(T("Press")) + " " + icon::Cross + " " + T("to Play");
 	int y = 922;
 	for (const std::string* s : {&l3, &l1, &l2})

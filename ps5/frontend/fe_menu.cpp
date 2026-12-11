@@ -225,6 +225,8 @@ const char* OnOff(bool b)
 // ---- settings ----------------------------------------------------------------------------------------
 enum SettingRow
 {
+	H_GAME,
+	S_CHEATS, // the running game's cheats (fe_cheatmenu.cpp); only over a game
 	H_LOOK,
 	S_THEME,
 	S_INTRO,
@@ -364,6 +366,17 @@ Row SettingRowFor(int s)
 	char buf[48];
 	switch (s)
 	{
+		case H_GAME: return {"THIS GAME", "", true, true};
+		case S_CHEATS:
+		{
+			int on = 0;
+			for (const cheats::Cheat& ch : emu::Cheats())
+				on += ch.on ? 1 : 0;
+			if (!emu::GameLoaded())
+				return {"Cheats", "in a game", false};
+			snprintf(buf, sizeof(buf), T("%d on / %d"), on, int(emu::Cheats().size()));
+			return {"Cheats", buf, true, false, true};
+		}
 		case H_LOOK: return {"INTERFACE", "", true, true};
 		case S_THEME: return {"Interface", ThemeName(CurrentTheme())};
 		case S_INTRO: return {"Intro video at start", OnOff(c.intro)};
@@ -583,7 +596,7 @@ std::vector<std::string> WrapText(const std::string& text, int scale, int max_px
 void SettingsScreen(bool over_game)
 {
 	NavReader nav;
-	int sel = over_game ? S_SHADER : S_THEME;
+	int sel = over_game ? S_CHEATS : S_THEME;
 	for (;;)
 	{
 		PollUpdate(false);
@@ -617,8 +630,8 @@ void SettingsScreen(bool over_game)
 		if (n.up || n.down)
 		{
 			sel = Step(sel, n.up ? -1 : 1, rows);
-			if (sel == S_NETWORK && !rows[size_t(sel)].enabled)
-				sel = Step(sel, n.up ? -1 : 1, rows); // over a game the Network shares row is passed over
+			if ((sel == S_NETWORK || sel == S_CHEATS) && !rows[size_t(sel)].enabled)
+				sel = Step(sel, n.up ? -1 : 1, rows); // over a game the Network shares row is passed over, else Cheats
 		}
 		if (sel == S_UPDATES)
 		{
@@ -628,6 +641,14 @@ void SettingsScreen(bool over_game)
 			{
 				Config().Save();
 				return; // the shelf or the pause menu ends the app (QuitForUpdate)
+			}
+		}
+		else if (sel == S_CHEATS)
+		{
+			if (n.ok && rows[size_t(sel)].enabled)
+			{
+				CheatsMenu();
+				nav = NavReader();
 			}
 		}
 		else if (sel == S_NETWORK)

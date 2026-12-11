@@ -146,7 +146,8 @@ void AddBlock(size_t bi, std::vector<Cheat>& out, std::set<std::string>& seen)
 			std::string key = c.code;
 			for (char& ch : key)
 				ch = char(toupper(static_cast<unsigned char>(ch)));
-			if (seen.insert(key).second)
+			std::vector<Part> parts;
+			if (Parse(c.code, &parts) && seen.insert(key).second) // a few entries of the collection are malformed
 				out.push_back(c);
 		}
 		pos = eol + 1;

@@ -4,6 +4,8 @@
 
 #include "fe_menu.h"
 
+#include "fe_cheats.h"
+#include "fe_emu.h"
 #include "fe_i18n.h"
 #include "fe_patch.h"
 #include "fe_text.h"
@@ -70,9 +72,17 @@ GameAction GameOptions(const GameInfo& game, bool* refetch_cover)
 	*refetch_cover = false;
 	const std::vector<uint32_t> behind(ps5video::Surface(), ps5video::Surface() + size_t(ps5video::kWidth) * ps5video::kHeight);
 	Choices ch = Load(game.path);
+	// the game's cheats, found as when it starts (its No-Intro name from its CRC)
+	emu::GameId id;
+	const bool known = emu::IdentifyGame(game.path, &id);
+	std::string matched;
+	std::vector<cheats::Cheat> cheat_list;
+	if (known)
+		cheat_list = cheats::ForGame(id.nointro, id.file_base, id.save_name, &matched);
 	enum
 	{
 		R_PLAY,
+		R_CHEATS,
 		R_HACK,
 		R_FOUND,
 		R_COVER,
@@ -99,6 +109,18 @@ GameAction GameOptions(const GameInfo& game, bool* refetch_cover)
 			ch.current = (ch.current + (in.left ? n - 1 : 1)) % n;
 			SetPatchForGame(game.path, ch.values[size_t(ch.current)]);
 			OrbisLog("[patch] %s: %s", game.path.c_str(), ch.values[size_t(ch.current)].c_str());
+			// a hacked game keeps its own cheat choices (as its saves)
+			if (known && emu::IdentifyGame(game.path, &id))
+				cheat_list = cheats::ForGame(id.nointro, id.file_base, id.save_name, &matched);
+		}
+		else if (in.ok && sel == R_CHEATS && known)
+		{
+			// the save name follows the ROM hack row
+			emu::IdentifyGame(game.path, &id);
+			std::vector<cheats::Cheat> fresh = cheats::ForGame(id.nointro, id.file_base, id.save_name, &matched);
+			cheat_list.swap(fresh);
+			GameCheatsMenu(cheat_list, matched, id.save_name, behind);
+			nav = ui::NavReader();
 		}
 		else if (in.ok && sel == R_PLAY)
 			return GameAction::Play;
@@ -111,6 +133,22 @@ GameAction GameOptions(const GameInfo& game, bool* refetch_cover)
 		ps5video::DarkenRect(0, 0, ps5video::kWidth, ps5video::kHeight);
 		std::vector<ui::Row> rows(R_COUNT);
 		rows[R_PLAY] = {T("Play"), ""};
+		{
+			int on = 0;
+			for (const cheats::Cheat& c : cheat_list)
+				on += c.on ? 1 : 0;
+			char cv[64];
+			if (!known)
+				snprintf(cv, sizeof cv, "%s", T("can't read the game"));
+			else if (cheat_list.empty())
+				snprintf(cv, sizeof cv, "%s", T("none found"));
+			else if (on)
+				snprintf(cv, sizeof cv, T("%d on / %d found"), on, int(cheat_list.size()));
+			else
+				snprintf(cv, sizeof cv, T("%d found"), int(cheat_list.size()));
+			rows[R_CHEATS] = {T("Cheats"), cv, known};
+			rows[R_CHEATS].plain = true;
+		}
 		rows[R_HACK] = {T("ROM hack"), Label(ch, game.path)};
 		char found[96];
 		snprintf(found, sizeof found, T("%d patch(es) found for this game"), int(ch.values.size()) - 2);

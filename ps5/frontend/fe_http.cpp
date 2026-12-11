@@ -115,8 +115,8 @@ int Http::Get(const std::string& url, std::vector<uint8_t>& out, size_t max_byte
 	for (int attempt = 1; attempt <= 3 && !m_stopping && Remaining() > 1.0; attempt++)
 	{
 		status = GetOnce(url, out, max_bytes, attempt);
-		if (status != -1)
-			break;
+		if (status != -1 || (m_tried && !m_ok))
+			break; // an answer, or the console isn't connected (no use waiting to ask again)
 		for (int i = 0; i < 15 && !m_stopping && Remaining() > 1.0; i++)
 			usleep(100 * 1000);
 	}
